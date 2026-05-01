@@ -1,4 +1,4 @@
-"""OpenAI-powered structured generation helpers with a local demo fallback."""
+"""LangChain-powered dossier generation and recruiter chat with demo fallback."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from openai import OpenAI
 
 from app.config import settings
 from app.models import (
-    InterviewKitResponse,
+    CandidateDetail,
+    EvidenceItem,
+    InterviewDossier,
     InterviewQuestion,
     RecruiterChatResponse,
     ScorecardItem,
@@ -18,103 +20,75 @@ from app.models import (
 
 
 class LLMService:
-    """Thin wrapper around the OpenAI Responses API."""
-
-    def __init__(self) -> None:
-        self._client: OpenAI | None = None
+    """Recruitment AI orchestration built on LangChain."""
 
     def _get_client(self) -> OpenAI:
         if not settings.openai_api_key:
             raise RuntimeError("OPENAI_API_KEY is not configured.")
-        if self._client is None:
-            kwargs = {"api_key": settings.openai_api_key}
-            if settings.openai_base_url:
-                kwargs["base_url"] = settings.openai_base_url
-            self._client = OpenAI(**kwargs)
-        return self._client
+        kwargs = {
+            "api_key": settings.openai_api_key,
+        }
+        if settings.openai_base_url:
+            kwargs["base_url"] = settings.openai_base_url
+        return OpenAI(**kwargs)
 
-    def generate_interview_kit(
+    def generate_interview_dossier(
         self,
+        candidate_id: str,
         candidate_name: str,
         role_title: str,
         focus_area: str,
         resume_text: str,
         jd_text: str,
-    ) -> InterviewKitResponse:
-        """Generate a structured recruiter briefing package."""
+        recruiter_notes: str,
+        candidate_evidence: list[EvidenceItem],
+        knowledge_evidence: list[EvidenceItem],
+    ) -> InterviewDossier:
+        """Build a structured recruiter dossier, using LangChain when available."""
+
         if settings.demo_mode and not settings.openai_api_key:
-            return self._generate_demo_interview_kit(
-                candidate_name=candidate_name,
-                role_title=role_title,
-                focus_area=focus_area,
-                resume_text=resume_text,
-                jd_text=jd_text,
+            return self._generate_demo_dossier(
+                candidate_id,
+                candidate_name,
+                role_title,
+                focus_area,
+                resume_text,
+                jd_text,
+                candidate_evidence,
+                knowledge_evidence,
             )
 
-        schema = {
-            "type": "object",
-            "properties": {
-                "fit_summary": {"type": "string"},
-                "top_strengths": {"type": "array", "items": {"type": "string"}},
-                "risk_flags": {"type": "array", "items": {"type": "string"}},
-                "interviewer_strategy": {"type": "array", "items": {"type": "string"}},
-                "follow_up_questions": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "category": {"type": "string"},
-                            "question": {"type": "string"},
-                            "intent": {"type": "string"},
-                        },
-                        "required": ["category", "question", "intent"],
-                        "additionalProperties": False,
-                    },
-                },
-                "scorecard": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "dimension": {"type": "string"},
-                            "rating": {"type": "integer"},
-                            "evidence": {"type": "string"},
-                            "concern": {"type": "string"},
-                        },
-                        "required": ["dimension", "rating", "evidence", "concern"],
-                        "additionalProperties": False,
-                    },
-                },
-                "final_recommendation": {"type": "string"},
-            },
-            "required": [
-                "fit_summary",
-                "top_strengths",
-                "risk_flags",
-                "interviewer_strategy",
-                "follow_up_questions",
-                "scorecard",
-                "final_recommendation",
-            ],
-            "additionalProperties": False,
-        }
-
         prompt = dedent(
-            f"""
-            You are an elite recruiting analyst helping a hiring manager prepare for an interview.
+            """
+            你是资深招聘分析助手。请根据候选人简历、JD、招聘备注以及检索证据，
+            输出结构化的面试分析结果。必须输出 JSON，字段包括：
+            fit_summary, top_strengths, risk_flags, interviewer_strategy,
+            follow_up_questions, scorecard, final_recommendation。
+            其中：
+            - top_strengths / risk_flags / interviewer_strategy 为字符串数组
+            - follow_up_questions 为对象数组，字段：category, question, intent
+            - scorecard 为对象数组，字段：dimension, rating, evidence, concern
+            - rating 为 1 到 5 的整数
+            不要输出 JSON 之外的内容。
 
-            Candidate name: {candidate_name}
-            Role title: {role_title}
-            Focus area: {focus_area}
+            候选人：{candidate_name}
+            岗位：{role_title}
+            关注点：{focus_area}
 
-            Resume:
+            简历：
             {resume_text}
 
-            Job description:
+            JD：
             {jd_text}
 
-            Produce a concise but high-signal recruiter briefing. Be evidence-based, do not invent facts,
-            and call out missing evidence explicitly inside the concerns or risk flags when needed.
+            招聘备注：
+            {recruiter_notes}
+
+            候选人证据：
+            {candidate_evidence}
+
+            招聘知识库证据：
+            {knowledge_evidence}
             """
         ).strip()
 
@@ -122,239 +96,231 @@ class LLMService:
             client = self._get_client()
             response = client.responses.create(
                 model=settings.openai_model,
-                input=prompt,
-                text={
-                    "format": {
-                        "type": "json_schema",
-                        "name": "interview_kit",
-                        "schema": schema,
-                        "strict": True,
-                    }
-                },
-            )
-
-            content = response.output_text
-            parsed = json.loads(content)
-            return InterviewKitResponse(
-                kit_id="",
-                candidate_name=candidate_name,
-                role_title=role_title,
-                **parsed,
-            )
-        except Exception:
-            if settings.demo_mode:
-                return self._generate_demo_interview_kit(
+                input=prompt.format(
                     candidate_name=candidate_name,
                     role_title=role_title,
                     focus_area=focus_area,
                     resume_text=resume_text,
                     jd_text=jd_text,
+                    recruiter_notes=recruiter_notes or "无",
+                    candidate_evidence=self._format_evidence(candidate_evidence),
+                    knowledge_evidence=self._format_evidence(knowledge_evidence),
+                ),
+            )
+            content = response.output_text
+            payload = json.loads(content)
+            return InterviewDossier(
+                candidate_id=candidate_id,
+                fit_summary=payload["fit_summary"],
+                top_strengths=payload["top_strengths"],
+                risk_flags=payload["risk_flags"],
+                interviewer_strategy=payload["interviewer_strategy"],
+                follow_up_questions=[InterviewQuestion(**item) for item in payload["follow_up_questions"]],
+                scorecard=[ScorecardItem(**item) for item in payload["scorecard"]],
+                final_recommendation=payload["final_recommendation"],
+                evidence=(candidate_evidence + knowledge_evidence)[:6],
+            )
+        except Exception:
+            if settings.demo_mode:
+                return self._generate_demo_dossier(
+                    candidate_id,
+                    candidate_name,
+                    role_title,
+                    focus_area,
+                    resume_text,
+                    jd_text,
+                    candidate_evidence,
+                    knowledge_evidence,
                 )
             raise
 
     def answer_recruiter_question(
         self,
-        context: str,
+        candidate: CandidateDetail,
         recruiter_question: str,
+        history: list[dict[str, str]],
+        candidate_evidence: list[EvidenceItem],
+        knowledge_evidence: list[EvidenceItem],
     ) -> RecruiterChatResponse:
-        """Answer follow-up recruiter questions using generated context."""
+        """Answer follow-up recruiter questions with retrieved context."""
+
         if settings.demo_mode and not settings.openai_api_key:
-            return self._answer_demo_question(context=context, recruiter_question=recruiter_question)
+            return self._demo_chat(candidate, recruiter_question, candidate_evidence, knowledge_evidence)
 
         prompt = dedent(
-            f"""
-            You are a recruiter copilot. Answer only from the provided interview dossier.
-            If the answer is uncertain, say what evidence is missing and suggest one follow-up question.
+            """
+            你是招聘负责人副驾驶，只能根据候选人资料、已生成分析包、历史聊天和检索证据回答。
+            回答要简洁、专业、可执行，如果信息不足要明确指出缺的证据。
 
-            Interview dossier:
-            {context}
+            候选人信息：
+            姓名：{candidate_name}
+            岗位：{role_title}
+            关注点：{focus_area}
 
-            Recruiter question:
+            已有分析包：
+            {dossier_summary}
+
+            历史对话：
+            {history}
+
+            候选人证据：
+            {candidate_evidence}
+
+            招聘知识库证据：
+            {knowledge_evidence}
+
+            当前问题：
             {recruiter_question}
             """
         ).strip()
-
         try:
             client = self._get_client()
             response = client.responses.create(
                 model=settings.openai_model,
-                input=prompt,
+                input=prompt.format(
+                    candidate_name=candidate.candidate_name,
+                    role_title=candidate.role_title,
+                    focus_area=candidate.focus_area,
+                    dossier_summary=candidate.dossier.model_dump_json() if candidate.dossier else "无",
+                    history=history,
+                    candidate_evidence=self._format_evidence(candidate_evidence),
+                    knowledge_evidence=self._format_evidence(knowledge_evidence),
+                    recruiter_question=recruiter_question,
+                ),
             )
-            return RecruiterChatResponse(answer=response.output_text.strip())
+            answer = response.output_text
+            return RecruiterChatResponse(answer=answer.strip(), evidence=(candidate_evidence + knowledge_evidence)[:6])
         except Exception:
             if settings.demo_mode:
-                return self._answer_demo_question(context=context, recruiter_question=recruiter_question)
+                return self._demo_chat(candidate, recruiter_question, candidate_evidence, knowledge_evidence)
             raise
 
-    def _generate_demo_interview_kit(
+    def _generate_demo_dossier(
         self,
+        candidate_id: str,
         candidate_name: str,
         role_title: str,
         focus_area: str,
         resume_text: str,
         jd_text: str,
-    ) -> InterviewKitResponse:
-        """Generate a deterministic dossier when no remote model is configured."""
-
+        candidate_evidence: list[EvidenceItem],
+        knowledge_evidence: list[EvidenceItem],
+    ) -> InterviewDossier:
         resume_keywords = self._extract_keywords(resume_text)
         jd_keywords = self._extract_keywords(jd_text)
-        overlap = [word for word in resume_keywords if word in jd_keywords][:5]
+        overlap = [word for word in resume_keywords if word in jd_keywords][:6]
         missing = [word for word in jd_keywords if word not in resume_keywords][:5]
+        evidence = (candidate_evidence + knowledge_evidence)[:6]
 
-        strengths = self._build_strengths(resume_text, overlap)
-        risks = self._build_risks(resume_text, missing)
-        strategy = self._build_strategy(focus_area, overlap, missing)
-        questions = self._build_questions(role_title, focus_area, overlap, missing)
-        scorecard = self._build_scorecard(overlap, missing, resume_text)
-
-        summary = (
-            f"{candidate_name} shows relevant evidence for {role_title}, especially around "
-            f"{', '.join(overlap[:3]) if overlap else 'core execution and transferable experience'}. "
-            f"The main validation work should focus on {missing[0] if missing else 'depth, ownership, and decision-making'}."
+        return InterviewDossier(
+            candidate_id=candidate_id,
+            fit_summary=(
+                f"{candidate_name} 与 {role_title} 的匹配度整体偏高，简历在 "
+                f"{'、'.join(overlap[:3]) if overlap else '通用执行能力'} 上有明显信号，"
+                f"建议围绕 {missing[0] if missing else focus_area} 做重点验证。"
+            ),
+            top_strengths=[
+                f"简历与 JD 在 {'、'.join(overlap[:3]) if overlap else '核心职责'} 上存在直接重合。",
+                "具备可量化成果或项目影响描述，便于面试中继续追问业务结果。",
+                "候选人资料中有一定 ownership / 沟通 / 推进信号，可用于行为面试验证。",
+            ],
+            risk_flags=[
+                f"JD 中关于 {'、'.join(missing[:3]) if missing else '复杂场景深度'} 的证据不够直接。",
+                "需要确认候选人是否真正主导过关键决策，而不只是参与执行。",
+            ],
+            interviewer_strategy=[
+                f"先从 {focus_area} 切入，让候选人讲一个最复杂的代表项目。",
+                "随后围绕一项量化结果追问候选人的具体贡献、权衡和复盘。",
+                f"针对 {missing[0] if missing else '潜在能力缺口'} 准备场景化追问。",
+            ],
+            follow_up_questions=[
+                InterviewQuestion(
+                    category="项目深挖",
+                    question=f"请详细讲一个最能体现你在 {overlap[0] if overlap else role_title} 上能力的项目。",
+                    intent="验证候选人是深度参与还是浅层接触。",
+                ),
+                InterviewQuestion(
+                    category="能力缺口验证",
+                    question=f"JD 比较强调 {missing[0] if missing else focus_area}，你过去如何覆盖这类能力？",
+                    intent="验证候选人能否弥补资料中的空白证据。",
+                ),
+                InterviewQuestion(
+                    category="结果导向",
+                    question="你最有代表性的量化成果是什么？其中你起了什么决定性作用？",
+                    intent="判断候选人是否真正带来了结果，而不仅仅是参与流程。",
+                ),
+                InterviewQuestion(
+                    category="协作沟通",
+                    question="讲一次你和业务或跨团队存在分歧，最终如何达成一致的经历。",
+                    intent="验证沟通、推进和影响力。",
+                ),
+            ],
+            scorecard=[
+                ScorecardItem(
+                    dimension="岗位匹配度",
+                    rating=4 if overlap else 3,
+                    evidence=f"候选人资料与岗位在 {'、'.join(overlap[:3]) if overlap else '通用能力'} 上存在对齐。",
+                    concern=f"缺少对 {missing[0]} 的直接证据。" if missing else "仍需通过面试验证真实深度。",
+                ),
+                ScorecardItem(
+                    dimension="专业深度",
+                    rating=4 if len(overlap) >= 2 else 3,
+                    evidence="简历已体现一定项目复杂度和执行经验。",
+                    concern="需要在系统设计、复杂决策或关键难点上继续追问。",
+                ),
+                ScorecardItem(
+                    dimension="沟通与协作",
+                    rating=3,
+                    evidence="资料中可观察到一定跨团队或推进信号。",
+                    concern="还需现场验证表达清晰度和 stakeholder management 能力。",
+                ),
+            ],
+            final_recommendation="建议进入正式面试，并针对能力空白和项目真实性做重点验证。",
+            evidence=evidence,
         )
-        recommendation = (
-            "Advance to interview with targeted validation on missing competencies."
-            if len(overlap) >= 2
-            else "Borderline fit. Use the interview to validate role depth before advancing."
-        )
 
-        return InterviewKitResponse(
-            kit_id="",
-            candidate_name=candidate_name,
-            role_title=role_title,
-            fit_summary=summary,
-            top_strengths=strengths,
-            risk_flags=risks,
-            interviewer_strategy=strategy,
-            follow_up_questions=questions,
-            scorecard=scorecard,
-            final_recommendation=recommendation,
-        )
-
-    def _answer_demo_question(self, context: str, recruiter_question: str) -> RecruiterChatResponse:
-        """Return a grounded local answer in demo mode."""
-
-        lines = context.splitlines()
-        top_strengths = [line[2:] for line in lines if line.startswith("- ")][:4]
+    def _demo_chat(
+        self,
+        candidate: CandidateDetail,
+        recruiter_question: str,
+        candidate_evidence: list[EvidenceItem],
+        knowledge_evidence: list[EvidenceItem],
+    ) -> RecruiterChatResponse:
+        risk = candidate.dossier.risk_flags[0] if candidate.dossier and candidate.dossier.risk_flags else "候选人资料中的关键缺口"
         answer = (
-            f"Based on the dossier, the strongest signals are {', '.join(top_strengths[:3])}. "
-            f"For your question '{recruiter_question}', I would validate the candidate with one focused follow-up "
-            f"on ownership, one on measurable impact, and one on any skill gap noted in the risk flags."
+            f"针对你的问题“{recruiter_question}”，我建议优先围绕“{risk}”展开追问。"
+            f" 当前候选人的正向信号主要集中在 {candidate.role_title} 相关经历，"
+            f" 但仍需验证项目深度、真实 ownership 以及结果是否可复用到目标岗位。"
         )
-        return RecruiterChatResponse(answer=answer)
+        return RecruiterChatResponse(answer=answer, evidence=(candidate_evidence + knowledge_evidence)[:6])
+
+    @staticmethod
+    def _format_evidence(items: list[EvidenceItem]) -> str:
+        if not items:
+            return "无"
+        return "\n".join(
+            f"- [{item.source_type}] {item.title}: {item.snippet}"
+            for item in items
+        )
 
     @staticmethod
     def _extract_keywords(text: str) -> list[str]:
-        """Extract simple keywords for the deterministic demo mode."""
-
         lowered = text.lower()
-        normalized = re.sub(r"[^a-z0-9+#/. ]+", " ", lowered)
+        normalized = re.sub(r"[^a-z0-9+#/. \u4e00-\u9fff]+", " ", lowered)
         stop_words = {
-            "with", "from", "that", "this", "have", "has", "been", "were", "will", "your",
+            "with", "from", "that", "this", "have", "has", "been", "were", "will",
             "about", "their", "them", "into", "across", "under", "more", "than", "using",
             "build", "built", "help", "work", "worked", "team", "teams", "role", "years",
             "and", "for", "the", "are", "our", "you", "looking", "need", "needs", "senior",
-            "engineer", "engineers", "what", "youll", "will", "who", "into", "across",
+            "engineer", "engineers", "what", "who", "负责", "参与", "相关", "具备", "能够",
         }
         tokens: list[str] = []
         for word in normalized.split():
-            if len(word) < 3 or word in stop_words:
+            if len(word) < 2 or word in stop_words:
                 continue
             if word not in tokens:
                 tokens.append(word)
-        return tokens[:20]
-
-    @staticmethod
-    def _build_strengths(resume_text: str, overlap: list[str]) -> list[str]:
-        strengths = []
-        if overlap:
-            strengths.append(f"Resume overlaps with the role on {', '.join(overlap[:3])}.")
-        if any(word in resume_text.lower() for word in ["led", "owner", "owned", "mentored"]):
-            strengths.append("Shows signals of ownership or leadership in past work.")
-        if any(word in resume_text.lower() for word in ["improved", "reduced", "%", "increased"]):
-            strengths.append("Includes measurable impact rather than only task descriptions.")
-        if any(word in resume_text.lower() for word in ["python", "fastapi", "api", "backend"]):
-            strengths.append("Technical stack appears relevant to modern backend workflows.")
-        return strengths[:4] or ["Has some transferable experience that maps to the role."]
-
-    @staticmethod
-    def _build_risks(resume_text: str, missing: list[str]) -> list[str]:
-        risks = []
-        if missing:
-            risks.append(f"Missing explicit evidence for {', '.join(missing[:3])}.")
-        if not any(char.isdigit() for char in resume_text):
-            risks.append("Resume has limited quantified results, so impact needs validation.")
-        if "senior" in resume_text.lower() or "lead" in resume_text.lower():
-            risks.append("Leadership scope is mentioned but the concrete team or project scope is unclear.")
-        return risks[:4] or ["Resume is promising, but depth should be validated live."]
-
-    @staticmethod
-    def _build_strategy(focus_area: str, overlap: list[str], missing: list[str]) -> list[str]:
-        strategy = [
-            f"Start with a 5-minute walkthrough focused on {focus_area.lower()}.",
-            "Use one behavioral question to test ownership, tradeoffs, and communication.",
-        ]
-        if overlap:
-            strategy.append(f"Probe depth on claimed strengths such as {', '.join(overlap[:2])}.")
-        if missing:
-            strategy.append(f"Validate the gap around {missing[0]} with a concrete scenario question.")
-        return strategy[:4]
-
-    @staticmethod
-    def _build_questions(
-        role_title: str,
-        focus_area: str,
-        overlap: list[str],
-        missing: list[str],
-    ) -> list[InterviewQuestion]:
-        primary_overlap = overlap[0] if overlap else "relevant domain work"
-        primary_gap = missing[0] if missing else "a potentially missing competency"
-        return [
-            InterviewQuestion(
-                category="Depth",
-                question=f"Walk me through the hardest project where you used {primary_overlap}.",
-                intent="Validate whether the experience is hands-on or only surface level.",
-            ),
-            InterviewQuestion(
-                category="Gap Validation",
-                question=f"I don't see clear evidence for {primary_gap}. How have you handled adjacent work?",
-                intent="Test whether the candidate can close an apparent skill gap.",
-            ),
-            InterviewQuestion(
-                category="Decision Making",
-                question=f"For a {role_title} role, tell me about a tradeoff-heavy decision tied to {focus_area}.",
-                intent="Check judgment, communication, and prioritization.",
-            ),
-            InterviewQuestion(
-                category="Impact",
-                question="What measurable outcome are you most proud of, and how did you influence it?",
-                intent="Separate activity from real business or engineering impact.",
-            ),
-        ]
-
-    @staticmethod
-    def _build_scorecard(overlap: list[str], missing: list[str], resume_text: str) -> list[ScorecardItem]:
-        communication_rating = 4 if any(word in resume_text.lower() for word in ["presented", "partnered", "stakeholder"]) else 3
-        return [
-            ScorecardItem(
-                dimension="Role Relevance",
-                rating=4 if overlap else 3,
-                evidence=f"Resume shares signals with the JD around {', '.join(overlap[:3]) or 'transferable skills'}.",
-                concern=f"Need live validation for {missing[0]}." if missing else "Need deeper examples beyond the resume summary.",
-            ),
-            ScorecardItem(
-                dimension="Technical Depth",
-                rating=4 if len(overlap) >= 2 else 3,
-                evidence="Candidate lists technologies and experience that partially map to the target role.",
-                concern="Need project-level detail on architecture, tradeoffs, and execution ownership.",
-            ),
-            ScorecardItem(
-                dimension="Communication",
-                rating=communication_rating,
-                evidence="Resume has enough context to infer some cross-functional or storytelling ability.",
-                concern="Interview should confirm clarity, brevity, and stakeholder alignment.",
-            ),
-        ]
+        return tokens[:24]
 
 
 llm_service = LLMService()

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,132 +7,197 @@
     <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-    <div class="shell">
-        <aside class="hero-panel">
-            <p class="eyebrow">Hiring Intelligence</p>
-            <h1>AI Interview Copilot</h1>
-            <p class="hero-copy">
-                Turn resumes and job descriptions into recruiter briefings, follow-up questions,
-                scorecards, and interview-ready talking points.
-            </p>
-            <div class="hero-grid">
-                <div class="hero-card">
-                    <span>01</span>
-                    <h2>Upload or paste</h2>
-                    <p>Drop in a resume and JD or paste the raw text directly.</p>
-                </div>
-                <div class="hero-card">
-                    <span>02</span>
-                    <h2>Generate dossier</h2>
-                    <p>Produce strengths, risks, interviewer strategy, and targeted questions.</p>
-                </div>
-                <div class="hero-card">
-                    <span>03</span>
-                    <h2>Ask follow-ups</h2>
-                    <p>Use recruiter chat to pressure-test signals before the live interview.</p>
-                </div>
+    <div class="page-shell">
+        <aside class="sidebar">
+            <div class="brand">
+                <p class="eyebrow">Recruiting OS</p>
+                <h1>AI Interview Copilot</h1>
+                <p class="brand-copy">把简历、JD、招聘知识库和历史追问整合成一套可直接用于面试的决策台。</p>
             </div>
+
+            <section class="panel">
+                <div class="panel-head">
+                    <div>
+                        <p class="eyebrow">候选人库</p>
+                        <h2>Candidate Vault</h2>
+                    </div>
+                    <button id="refreshCandidatesBtn" class="ghost-btn">刷新</button>
+                </div>
+                <div id="candidateList" class="candidate-list"></div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-head">
+                    <div>
+                        <p class="eyebrow">招聘知识库</p>
+                        <h2>Knowledge Base</h2>
+                    </div>
+                    <button id="refreshKnowledgeBtn" class="ghost-btn">刷新</button>
+                </div>
+                <div id="knowledgeList" class="knowledge-list"></div>
+            </section>
         </aside>
+
         <main class="workspace">
-            <section class="composer">
-                <div class="section-header">
-                    <div>
-                        <p class="label">Candidate Input</p>
-                        <h2>Create Interview Kit</h2>
-                    </div>
-                    <button id="generateBtn" class="primary-btn">Generate Kit</button>
+            <section class="hero">
+                <div>
+                    <p class="eyebrow">全链路招聘辅助</p>
+                    <h2>从候选人输入到面试分析、知识检索、追问决策，一次跑通</h2>
                 </div>
-                <div class="input-grid">
-                    <label>
-                        Candidate Name
-                        <input id="candidateName" type="text" placeholder="Avery Chen">
-                    </label>
-                    <label>
-                        Role Title
-                        <input id="roleTitle" type="text" placeholder="Senior Backend Engineer">
-                    </label>
-                    <label class="full">
-                        Focus Area
-                        <input id="focusArea" type="text" placeholder="System design, ownership, stakeholder communication">
-                    </label>
-                    <label class="upload-box">
-                        Resume Upload
-                        <input id="resumeFile" type="file" accept=".txt,.md">
-                    </label>
-                    <label class="upload-box">
-                        JD Upload
-                        <input id="jdFile" type="file" accept=".txt,.md">
-                    </label>
-                    <label class="full">
-                        Resume Text
-                        <textarea id="resumeText" rows="10" placeholder="Paste resume text here"></textarea>
-                    </label>
-                    <label class="full">
-                        Job Description Text
-                        <textarea id="jdText" rows="10" placeholder="Paste job description here"></textarea>
-                    </label>
-                </div>
-                <p id="statusText" class="status-text"></p>
+                <p id="globalStatus" class="status">系统就绪。</p>
             </section>
 
-            <section class="output">
-                <div class="section-header">
-                    <div>
-                        <p class="label">Recruiter Dossier</p>
-                        <h2>Analysis Output</h2>
-                    </div>
-                </div>
-                <div id="emptyState" class="empty-state">
-                    Generate a kit to see strengths, risks, scorecards, and targeted interview questions.
-                </div>
-                <div id="resultPanel" class="result-panel hidden">
-                    <div class="summary-row">
-                        <div class="summary-card">
-                            <p class="label">Fit Summary</p>
-                            <p id="fitSummary"></p>
+            <section class="grid-two">
+                <article class="card">
+                    <div class="card-head">
+                        <div>
+                            <p class="eyebrow">候选人建档</p>
+                            <h3>创建 Candidate Profile</h3>
                         </div>
-                        <div class="summary-card">
-                            <p class="label">Final Recommendation</p>
-                            <p id="finalRecommendation"></p>
+                        <button id="createCandidateBtn" class="primary-btn">生成分析包</button>
+                    </div>
+                    <div class="form-grid">
+                        <label>
+                            候选人姓名
+                            <input id="candidateName" type="text" placeholder="张晨 / Avery Chen">
+                        </label>
+                        <label>
+                            目标岗位
+                            <input id="roleTitle" type="text" placeholder="高级后端工程师">
+                        </label>
+                        <label class="full">
+                            重点关注项
+                            <input id="focusArea" type="text" placeholder="系统设计、Owner 意识、跨团队沟通">
+                        </label>
+                        <label class="upload-box">
+                            简历上传
+                            <input id="resumeFile" type="file" accept=".txt,.md">
+                        </label>
+                        <label class="upload-box">
+                            JD 上传
+                            <input id="jdFile" type="file" accept=".txt,.md">
+                        </label>
+                        <label class="full">
+                            简历文本
+                            <textarea id="resumeText" rows="8" placeholder="粘贴候选人简历文本"></textarea>
+                        </label>
+                        <label class="full">
+                            JD 文本
+                            <textarea id="jdText" rows="8" placeholder="粘贴岗位描述文本"></textarea>
+                        </label>
+                        <label class="full">
+                            招聘备注
+                            <textarea id="recruiterNotes" rows="4" placeholder="记录招聘方额外关心的问题、团队背景、级别要求"></textarea>
+                        </label>
+                    </div>
+                </article>
+
+                <article class="card">
+                    <div class="card-head">
+                        <div>
+                            <p class="eyebrow">知识库录入</p>
+                            <h3>Recruiting Knowledge</h3>
                         </div>
+                        <button id="addKnowledgeBtn" class="secondary-btn">写入知识库</button>
                     </div>
-                    <div class="two-col">
-                        <div class="detail-card">
-                            <p class="label">Top Strengths</p>
-                            <ul id="strengthList"></ul>
-                        </div>
-                        <div class="detail-card">
-                            <p class="label">Risk Flags</p>
-                            <ul id="riskList"></ul>
-                        </div>
+                    <div class="form-grid">
+                        <label>
+                            文档标题
+                            <input id="knowledgeTitle" type="text" placeholder="后端工程师面试题模板">
+                        </label>
+                        <label>
+                            文档类型
+                            <select id="knowledgeType">
+                                <option value="question_bank">题库模板</option>
+                                <option value="competency_model">能力模型</option>
+                                <option value="interview_policy">面试规范</option>
+                                <option value="historical_notes">历史面评</option>
+                                <option value="playbook">招聘 Playbook</option>
+                            </select>
+                        </label>
+                        <label class="full">
+                            来源名称
+                            <input id="knowledgeSource" type="text" placeholder="Talent Team / Hiring Manual">
+                        </label>
+                        <label class="full">
+                            文档内容
+                            <textarea id="knowledgeContent" rows="10" placeholder="粘贴招聘知识库文档内容"></textarea>
+                        </label>
+                        <label class="full">
+                            检索测试
+                            <div class="search-row">
+                                <input id="knowledgeQuery" type="text" placeholder="输入一个招聘问题，例如：如何判断候选人的 owner 意识？">
+                                <button id="searchKnowledgeBtn" class="ghost-btn">搜索知识库</button>
+                            </div>
+                        </label>
+                        <div id="knowledgeSearchResults" class="evidence-list full"></div>
                     </div>
-                    <div class="detail-card">
-                        <p class="label">Interviewer Strategy</p>
-                        <ul id="strategyList"></ul>
-                    </div>
-                    <div class="detail-card">
-                        <p class="label">Follow-up Questions</p>
-                        <div id="questionList" class="question-list"></div>
-                    </div>
-                    <div class="detail-card">
-                        <p class="label">Scorecard</p>
-                        <div id="scorecardList" class="scorecard-list"></div>
-                    </div>
-                </div>
+                </article>
             </section>
 
-            <section class="chat-panel">
-                <div class="section-header">
-                    <div>
-                        <p class="label">Recruiter Chat</p>
-                        <h2>Ask About the Candidate</h2>
+            <section class="grid-main">
+                <article class="card dossier-card">
+                    <div class="card-head">
+                        <div>
+                            <p class="eyebrow">结构化分析包</p>
+                            <h3>Interview Dossier</h3>
+                        </div>
+                        <button id="regenerateBtn" class="ghost-btn">重新生成</button>
                     </div>
-                </div>
-                <div id="chatMessages" class="chat-messages"></div>
-                <div class="chat-bar">
-                    <input id="chatInput" type="text" placeholder="What is the biggest hiring risk here?">
-                    <button id="chatBtn" class="secondary-btn">Ask</button>
-                </div>
+                    <div id="emptyDossier" class="empty-state">先创建候选人档案或从左侧选择一个候选人。</div>
+                    <div id="dossierPanel" class="hidden">
+                        <div class="hero-summary">
+                            <div class="summary-box">
+                                <p class="eyebrow">匹配总结</p>
+                                <p id="fitSummary"></p>
+                            </div>
+                            <div class="summary-box">
+                                <p class="eyebrow">推荐结论</p>
+                                <p id="finalRecommendation"></p>
+                            </div>
+                        </div>
+                        <div class="two-col">
+                            <div class="info-card">
+                                <p class="eyebrow">亮点</p>
+                                <ul id="strengthList"></ul>
+                            </div>
+                            <div class="info-card">
+                                <p class="eyebrow">风险点</p>
+                                <ul id="riskList"></ul>
+                            </div>
+                        </div>
+                        <div class="info-card">
+                            <p class="eyebrow">面试官策略</p>
+                            <ul id="strategyList"></ul>
+                        </div>
+                        <div class="info-card">
+                            <p class="eyebrow">面试追问</p>
+                            <div id="questionList" class="question-list"></div>
+                        </div>
+                        <div class="info-card">
+                            <p class="eyebrow">评分卡</p>
+                            <div id="scorecardList" class="scorecard-list"></div>
+                        </div>
+                        <div class="info-card">
+                            <p class="eyebrow">检索证据</p>
+                            <div id="dossierEvidence" class="evidence-list"></div>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="card chat-card">
+                    <div class="card-head">
+                        <div>
+                            <p class="eyebrow">招聘追问</p>
+                            <h3>Recruiter Chat</h3>
+                        </div>
+                    </div>
+                    <div id="chatMessages" class="chat-messages"></div>
+                    <div class="chat-bar">
+                        <input id="chatInput" type="text" placeholder="这个候选人最大的 hiring risk 是什么？">
+                        <button id="chatBtn" class="primary-btn">发送</button>
+                    </div>
+                </article>
             </section>
         </main>
     </div>

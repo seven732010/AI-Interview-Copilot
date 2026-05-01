@@ -1,5 +1,7 @@
 """Application settings."""
 
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +23,20 @@ class Settings(BaseSettings):
     openai_base_url: str = ""
     openai_model: str = "gpt-4o-mini"
     demo_mode: bool = True
+    embedding_model: str = "text-embedding-3-small"
+    data_dir: str = "./data"
+    db_path: str = "./data/interview_copilot.db"
+    vector_dir: str = "./data/vectorstores"
+    knowledge_collection: str = "recruitment_knowledge"
+    chunk_size: int = 700
+    chunk_overlap: int = 120
+
+    def ensure_directories(self) -> None:
+        """Create runtime directories if they do not exist."""
+
+        Path(self.data_dir).mkdir(parents=True, exist_ok=True)
+        Path(self.vector_dir).mkdir(parents=True, exist_ok=True)
 
 
 settings = Settings()
+settings.ensure_directories()
