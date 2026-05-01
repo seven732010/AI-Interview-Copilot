@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Interview Copilot</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <div class="shell">
+        <aside class="hero-panel">
+            <p class="eyebrow">Hiring Intelligence</p>
+            <h1>AI Interview Copilot</h1>
+            <p class="hero-copy">
+                Turn resumes and job descriptions into recruiter briefings, follow-up questions,
+                scorecards, and interview-ready talking points.
+            </p>
+            <div class="hero-grid">
+                <div class="hero-card">
+                    <span>01</span>
+                    <h2>Upload or paste</h2>
+                    <p>Drop in a resume and JD or paste the raw text directly.</p>
+                </div>
+                <div class="hero-card">
+                    <span>02</span>
+                    <h2>Generate dossier</h2>
+                    <p>Produce strengths, risks, interviewer strategy, and targeted questions.</p>
+                </div>
+                <div class="hero-card">
+                    <span>03</span>
+                    <h2>Ask follow-ups</h2>
+                    <p>Use recruiter chat to pressure-test signals before the live interview.</p>
+                </div>
+            </div>
+        </aside>
+        <main class="workspace">
+            <section class="composer">
+                <div class="section-header">
+                    <div>
+                        <p class="label">Candidate Input</p>
+                        <h2>Create Interview Kit</h2>
+                    </div>
+                    <button id="generateBtn" class="primary-btn">Generate Kit</button>
+                </div>
+                <div class="input-grid">
+                    <label>
+                        Candidate Name
+                        <input id="candidateName" type="text" placeholder="Avery Chen">
+                    </label>
+                    <label>
+                        Role Title
+                        <input id="roleTitle" type="text" placeholder="Senior Backend Engineer">
+                    </label>
+                    <label class="full">
+                        Focus Area
+                        <input id="focusArea" type="text" placeholder="System design, ownership, stakeholder communication">
+                    </label>
+                    <label class="upload-box">
+                        Resume Upload
+                        <input id="resumeFile" type="file" accept=".txt,.md">
+                    </label>
+                    <label class="upload-box">
+                        JD Upload
+                        <input id="jdFile" type="file" accept=".txt,.md">
+                    </label>
+                    <label class="full">
+                        Resume Text
+                        <textarea id="resumeText" rows="10" placeholder="Paste resume text here"></textarea>
+                    </label>
+                    <label class="full">
+                        Job Description Text
+                        <textarea id="jdText" rows="10" placeholder="Paste job description here"></textarea>
+                    </label>
+                </div>
+                <p id="statusText" class="status-text"></p>
+            </section>
+
+            <section class="output">
+                <div class="section-header">
+                    <div>
+                        <p class="label">Recruiter Dossier</p>
+                        <h2>Analysis Output</h2>
+                    </div>
+                </div>
+                <div id="emptyState" class="empty-state">
+                    Generate a kit to see strengths, risks, scorecards, and targeted interview questions.
+                </div>
+                <div id="resultPanel" class="result-panel hidden">
+                    <div class="summary-row">
+                        <div class="summary-card">
+                            <p class="label">Fit Summary</p>
+                            <p id="fitSummary"></p>
+                        </div>
+                        <div class="summary-card">
+                            <p class="label">Final Recommendation</p>
+                            <p id="finalRecommendation"></p>
+                        </div>
+                    </div>
+                    <div class="two-col">
+                        <div class="detail-card">
+                            <p class="label">Top Strengths</p>
+                            <ul id="strengthList"></ul>
+                        </div>
+                        <div class="detail-card">
+                            <p class="label">Risk Flags</p>
+                            <ul id="riskList"></ul>
+                        </div>
+                    </div>
+                    <div class="detail-card">
+                        <p class="label">Interviewer Strategy</p>
+                        <ul id="strategyList"></ul>
+                    </div>
+                    <div class="detail-card">
+                        <p class="label">Follow-up Questions</p>
+                        <div id="questionList" class="question-list"></div>
+                    </div>
+                    <div class="detail-card">
+                        <p class="label">Scorecard</p>
+                        <div id="scorecardList" class="scorecard-list"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="chat-panel">
+                <div class="section-header">
+                    <div>
+                        <p class="label">Recruiter Chat</p>
+                        <h2>Ask About the Candidate</h2>
+                    </div>
+                </div>
+                <div id="chatMessages" class="chat-messages"></div>
+                <div class="chat-bar">
+                    <input id="chatInput" type="text" placeholder="What is the biggest hiring risk here?">
+                    <button id="chatBtn" class="secondary-btn">Ask</button>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script src="/static/app.js"></script>
+</body>
+</html>
